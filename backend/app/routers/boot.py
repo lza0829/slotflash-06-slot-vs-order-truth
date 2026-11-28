@@ -3,6 +3,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 from app.db import db
 from app.services.common import now_iso
+from app.services.roles import RoleRuleViolation, atomic_transfer
 
 router = APIRouter(tags=["启动链"])
 
@@ -43,27 +44,20 @@ def switch_slot(body: BootBody):
         if not board or not slot:
             raise HTTPException(400, "板卡或槽位不存在")
         ts = now_iso()
-        # 底座占位：直接把目标槽标现运行，旧槽改空闲
-        conn.execute(
-            "UPDATE slots SET role=? WHERE board_id=? AND slot_key!=?",
-            ("空闲", body.board_id, body.target_slot),
-        )
-        conn.execute(
-            "UPDATE slots SET role=? WHERE board_id=? AND slot_key=?",
-            ("现运行", body.board_id, body.target_slot),
-        )
-        conn.execute(
-            "UPDATE boards SET active_slot=? WHERE id=?",
-            (body.target_slot, body.board_id),
-        )
+        # 切槽与手改角色、收口推进共用同一原子换角：角色列是唯一真源。
+        try:
+            moved = atomic_transfer(conn, body.board_id, body.target_slot, reason="启动链切槽")
+        except RoleRuleViolation as exc:
+            raise HTTPException(400, str(exc))
         conn.execute(
             "UPDATE boot_chain SET pending_slot=NULL, color=?, fail_streak=0, updated_at=? WHERE board_id=?",
             ("绿", ts, body.board_id),
         )
-        conn.execute(
-            "INSERT INTO events(kind, ref, detail, at) VALUES (?,?,?,?)",
-            ("切槽", f"board-{body.board_id}", f"切到 {body.target_slot}", ts),
-        )
+        if not moved["idempotent"]:
+            conn.execute(
+                "INSERT INTO events(kind, ref, detail, at) VALUES (?,?,?,?)",
+                ("切槽", f"board-{body.board_id}", f"切到 {body.target_slot}（跟角色列）", ts),
+            )
         return {"board_id": body.board_id, "active_slot": body.target_slot, "color": "绿"}
 
 

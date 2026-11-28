@@ -28,7 +28,10 @@ export default function Orders() {
     <div className="stack">
       <section className="panel">
         <h1>写闪单</h1>
-        <p className="muted">指定板卡、目标槽与固件包，开一张写闪事务。</p>
+        <p className="muted">
+          指定板卡、目标槽与固件包，开一张写闪事务。收口推进在同一事务内落「单据已完成 + 灯完好 +
+          角色换角服役」，半截失败整体回滚；回退则灯与角色同事务一起回。
+        </p>
         <div className="row">
           <select value={boardId} onChange={(e) => setBoardId(Number(e.target.value))}>
             {boards.map((b) => (
@@ -68,7 +71,7 @@ export default function Orders() {
               <th>目标槽</th>
               <th>固件</th>
               <th>状态</th>
-              <th></th>
+              <th>同事务动作</th>
             </tr>
           </thead>
           <tbody>
@@ -79,10 +82,20 @@ export default function Orders() {
                 <td>{r.target_slot}</td>
                 <td>{r.firmware_version}</td>
                 <td>{r.status}</td>
-                <td>
+                <td className="row">
                   {r.status === "写闪中" && (
-                    <button className="btn" onClick={() => api.closeOrder(r.id).then(load)}>
-                      收口
+                    <>
+                      <button className="btn" onClick={() => api.closeOrder(r.id).then(load)}>
+                        收口推进
+                      </button>
+                      <button className="btn danger" onClick={() => api.failOrder(r.id).then(load)}>
+                        登记失败
+                      </button>
+                    </>
+                  )}
+                  {r.status === "已完成" && (
+                    <button className="btn danger" onClick={() => api.rollbackOrder(r.id).then(load)}>
+                      回退（灯+角色）
                     </button>
                   )}
                 </td>

@@ -1,16 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { api } from "../api";
 
-function lamp(role, color) {
-  const cls = role === "现运行" ? "run" : color === "绿" ? "ok" : color === "红" ? "bad" : "";
-  return (
-    <span className={`slot-lamp ${cls}`}>
-      <i />
-      {role}/{color}
-    </span>
-  );
-}
-
 function bootLamp(color) {
   const cls = color === "绿" ? "ok" : color === "红" ? "bad" : color === "黄" ? "run" : "";
   return (
@@ -32,15 +22,47 @@ export default function Align() {
   const boots = data.启动链投影 || [];
   const orders = data.写闪近单 || [];
   const policy = data.回退拨 || {};
+  const cross = data.角色对读 || [];
 
   return (
     <div className="stack">
       <section className="panel">
         <h1>校验屏</h1>
         <p className="muted">把闪槽角色、启动链色、近单状态拉到同一屏对读。</p>
+        <p className="mono cyan">角色真源：{data.角色真源 || "—"}</p>
         <p className="mono">
           回退拨：{policy.mode || "—"} / {policy.hold_sec ?? "—"}s
         </p>
+      </section>
+
+      <section className="panel">
+        <h2>角色对读（列 / active_slot / 灯 / 旁读事件）</h2>
+        <table className="table">
+          <thead>
+            <tr>
+              <th>板卡</th>
+              <th>列现运行(真源)</th>
+              <th>板 active_slot</th>
+              <th>现运行槽灯</th>
+              <th>列板一致</th>
+              <th>角色健康</th>
+              <th>旁读最近角色事件(仅审计)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {cross.map((r) => (
+              <tr key={r.board_id}>
+                <td>{r.board_name}</td>
+                <td className="cyan">{r.列现运行 ?? "—"}</td>
+                <td>{r.板active_slot}</td>
+                <td>{r.现运行槽灯 ?? "—"}</td>
+                <td>{r.列板一致 ? "一致" : "分叉"}</td>
+                <td>{r.角色健康}</td>
+                <td className="muted">{r.旁读最近角色事件 ? r.旁读最近角色事件.detail : "无（不影响裁决）"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </section>
 
       <section className="panel">
@@ -50,8 +72,8 @@ export default function Align() {
             <tr>
               <th>板卡</th>
               <th>槽</th>
-              <th>角色灯</th>
-              <th>写态</th>
+              <th>角色列(真源)</th>
+              <th>完好灯(写态)</th>
               <th>板现运行</th>
             </tr>
           </thead>
@@ -60,7 +82,7 @@ export default function Align() {
               <tr key={`${r.board_id}-${r.slot_key}`}>
                 <td>{r.board_name}</td>
                 <td>{r.slot_key}</td>
-                <td>{lamp(r.role, r.boot_color)}</td>
+                <td className={r.role === "现运行" ? "cyan" : "muted"}>{r.role}</td>
                 <td>{r.write_state}</td>
                 <td className="cyan">{r.active_slot}</td>
               </tr>
